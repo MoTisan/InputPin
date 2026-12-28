@@ -1,0 +1,50 @@
+name: Build InputPin Intel DMG
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - name: Checkout InputPin source
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          uname -m
+          xcodebuild -version
+          swift --version
+
+      - name: Build x86_64 app
+        env:
+          ARCH: x86_64
+        run: |
+          bash build.sh
+          test -f build/InputPin.app/Contents/MacOS/InputPin
+          file build/InputPin.app/Contents/MacOS/InputPin
+          lipo -verify_arch x86_64 build/InputPin.app/Contents/MacOS/InputPin
+          codesign --verify --strict build/InputPin.app
+
+      - name: Package DMG
+        run: |
+          mkdir -p dist/dmg-root
+          ditto build/InputPin.app dist/dmg-root/InputPin.app
+          ln -s /Applications dist/dmg-root/Applications
+          hdiutil create -volname InputPin -srcfolder dist/dmg-root -format UDZO -ov dist/InputPin-Intel.dmg
+          hdiutil verify dist/InputPin-Intel.dmg
+          shasum -a 256 dist/InputPin-Intel.dmg > dist/InputPin-Intel.dmg.sha256
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: InputPin-Intel-DMG
+          path: |
+            dist/InputPin-Intel.dmg
+            dist/InputPin-Intel.dmg.sha256
+          if-no-files-found: error
+          retention-days: 30
